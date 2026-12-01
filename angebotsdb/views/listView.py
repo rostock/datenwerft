@@ -1,3 +1,4 @@
+from django.core.exceptions import PermissionDenied
 from django.views.generic import TemplateView
 from django_datatables_view.base_datatable_view import BaseDatatableView
 
@@ -6,6 +7,7 @@ from ..models.services import Service
 from ..utils import (
   get_object_actions,
   get_user_provider,
+  is_administrative_user,
   is_angebotsdb_admin,
   is_responsible_reviewer,
 )
@@ -32,6 +34,10 @@ class ListView(TemplateView):
     """
     Check if user has permission to access the view.
     """
+    if getattr(self.model, 'administrative_model', False) and not is_administrative_user(
+      request.user
+    ):
+      raise PermissionDenied('Sie haben keine Berechtigung, diesen Eintrag zu verwalten.')
     return super().dispatch(request, *args, **kwargs)
 
   def __init__(self, *args, **kwargs):
@@ -159,6 +165,9 @@ class ListView(TemplateView):
       context['model_icon'] = getattr(self.model, 'icon', None)
       context['model_icon_plural'] = getattr(self.model, 'icon_plural', None)
 
-      context['user_can_create'] = is_admin or self.model != Provider
+      if getattr(self.model, 'administrative_model', False):
+        context['user_can_create'] = is_admin
+      else:
+        context['user_can_create'] = is_admin or self.model != Provider
 
     return context
