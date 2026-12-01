@@ -238,7 +238,7 @@ class MoinsService(Service):
   # Logic Attributes
   icon = 'fa-solid fa-hand-holding-heart'
   dashboard_mode = 'tile'
-  dashboard_color = 'secondary'
+  dashboard_color = 'primary'
   dashboard_admin_only = False
 
   # Database Fields
