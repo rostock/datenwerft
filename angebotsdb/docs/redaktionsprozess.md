@@ -59,6 +59,31 @@ sequenceDiagram
     end
 ```
 
+## Direktfreigabe bei Personalunion
+
+Eine Person kann gleichzeitig Träger-Nutzer (Provider) und Mitglied einer Organisationseinheit
+(OrgUnit) sein. Ist die OrgUnit dieser Person über eine `OrgUnitServicePermission` für genau den
+`service_type` des eingereichten Angebots zuständig, entfällt die redaktionelle Prüfung:
+
+- Beim Einreichen wird das Angebot **sofort auf `published`** gesetzt.
+- Es entsteht ein `ReviewTask` mit `task_status='approved'`; `created_by_user_id` und
+  `reviewed_by_user_id` verweisen auf die einreichende Person. Damit bleiben Audit-Spur,
+  `submitted_snapshot` und `approved_snapshot` erhalten.
+- Es werden **keine** `InboxMessage`-Einträge erzeugt, da kein offener Prüfauftrag entsteht.
+- Handelt es sich um eine **Draft-Copy**, werden die Felder wie bei einer normalen Freigabe auf
+  das Original übertragen und die Draft-Copy gelöscht.
+- Bereits offene `pending`-/`rejected`-Tasks desselben Angebots werden geschlossen.
+
+Ohne zuständige OrgUnit (keine OrgUnit, keine passende Berechtigung oder ein anderer
+Angebotstyp) bleibt der bisherige Ablauf unverändert: `in_review`, `pending`-ReviewTask und
+Inbox-Nachricht je zuständiger OrgUnit. Eine Admin-Rolle allein löst **keine** Direktfreigabe
+aus – maßgeblich ist ausschließlich die OrgUnit-Berechtigung.
+
+Die Direktfreigabe ist **nicht typgebunden**, sondern gilt für jeden Angebotstyp, für den die
+OrgUnit der einreichenden Person eine `OrgUnitServicePermission` besitzt. In der Oberfläche heißt
+der Einreichen-Button für zuständige Personen entsprechend „Veröffentlichen“. Der Server
+entscheidet unabhängig von der Client-Darstellung.
+
 ## Review mit Diff-Anzeige
 
 Bei jeder Einreichung wird ein **Snapshot** des aktuellen Zustands erstellt

@@ -233,6 +233,27 @@ def authorized_to_review(user, service=None):
   ).exists()
 
 
+def is_responsible_reviewer(user, service_type):
+  """
+  Prüft, ob die OrgUnit des Nutzers für den Angebotstyp prüfberechtigt ist.
+
+  Anders als authorized_to_review() gibt es hier bewusst keinen
+  Admin-/Superuser-Bypass: Es zählt ausschließlich die tatsächliche
+  Zuständigkeit der OrgUnit über eine OrgUnitServicePermission.
+
+  :param user: Django-User-Instanz
+  :param service_type: lowercase Modellname, z.B. 'childrenyouthandfamilyservice'
+  :return: True wenn die OrgUnit des Nutzers für den Typ zuständig ist
+  """
+  org_unit = get_user_org_unit(user)
+  if org_unit is None:
+    return False
+  return OrgUnitServicePermission.objects.filter(
+    organisational_unit=org_unit,
+    service_type=service_type,
+  ).exists()
+
+
 def authorized_to_edit(user, service=None):
   """
   Checks if the user is authorized to edit/delete a service.
@@ -283,7 +304,20 @@ def is_angebotsdb_admin(user):
   return user.groups.filter(name=ADMIN_GROUP).exists()
 
 
-def get_object_actions(user, obj, model, has_draft_copy=False):
+def is_administrative_user(user):
+  """
+  Prüft, ob der Nutzer Verwaltungsrechte in der AngebotsDB hat.
+
+  Superuser, Staff und Mitglieder der Admin-Gruppe dürfen administrative
+  Modelle (UserProfile, OrgUnit, OrgUnitServicePermission) verwalten.
+
+  :param user: Django-User-Instanz
+  :return: True bei Superuser, Staff oder App-Admin
+  """
+  return user.is_superuser or user.is_staff or is_angebotsdb_admin(user)
+
+
+def get_object_actions(user, obj, model, has_draft_copy=False, auto_publish=False):
   """
   Berechnet die erlaubten Aktionen für ein Objekt in der Listenansicht.
 
@@ -291,7 +325,8 @@ def get_object_actions(user, obj, model, has_draft_copy=False):
   :param obj: das Objekt aus der Liste
   :param model: Modellklasse des Objekts
   :param has_draft_copy: ob das Objekt eine Draft-Copy besitzt (nur Service-Modelle)
-  :return: dict mit Boolean-Flags: edit, view, delete, submit_for_review
+  :param auto_publish: ob eine Einreichung sofort veröffentlicht wird; steuert die Beschriftung
+  :return: dict mit Boolean-Flags: edit, view, delete, submit_for_review, auto_publish
   """
 
   is_admin = user.is_superuser or is_angebotsdb_admin(user)
@@ -322,7 +357,13 @@ def get_object_actions(user, obj, model, has_draft_copy=False):
     delete = can_manage
     submit_for_review = False
 
-  return {'edit': edit, 'view': view, 'delete': delete, 'submit_for_review': submit_for_review}
+  return {
+    'edit': edit,
+    'view': view,
+    'delete': delete,
+    'submit_for_review': submit_for_review,
+    'auto_publish': auto_publish,
+  }
 
 
 def create_draft_copy(service, user):

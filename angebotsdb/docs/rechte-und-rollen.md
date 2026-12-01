@@ -53,9 +53,41 @@ Die Zuordnung, welche OrgUnit welche Angebotstypen prüfen darf, wird über das 
 graph LR
     OE1["OrgUnit: Jugendamt"] -->|ChildrenYouthAndFamilyService| P1["Prüfberechtigung"]
     OE2["OrgUnit: Sozialamt"] -->|WoftGService| P3["Prüfberechtigung"]
+    OE3["OrgUnit: MOiNS-Redaktion"] -->|MoinsService| P2["Prüfberechtigung"]
 
     style OE1 fill:#cce5ff,stroke:#004085
     style OE2 fill:#cce5ff,stroke:#004085
+    style OE3 fill:#cce5ff,stroke:#004085
     style P1 fill:#d4edda,stroke:#155724
+    style P2 fill:#d4edda,stroke:#155724
     style P3 fill:#d4edda,stroke:#155724
 ```
+
+## Doppelrolle: Träger und OrgUnit
+
+Eine Person kann gleichzeitig
+
+- **Träger-Nutzer** sein (`UserProfile.provider` gesetzt, darf eigene Angebote erstellen und
+  bearbeiten) und
+- **Mitglied einer Organisationseinheit** sein (`UserProfile.organisational_unit` gesetzt).
+
+Beide Angaben stehen im selben `UserProfile` und schließen sich nicht aus. Diese Doppelrolle ist
+die Voraussetzung für die **Direktfreigabe**: Reicht die Person ein Angebot ein, prüft der Server,
+ob ihre OrgUnit eine `OrgUnitServicePermission` für genau diesen `service_type` besitzt. Wenn ja,
+wird das Angebot sofort veröffentlicht, ohne dass ein offener Prüfauftrag oder eine
+Inbox-Nachricht entsteht.
+
+Typische Einrichtung für MOiNS:
+
+1. `Provider` anlegen (z. B. „MOiNS“) und im `UserProfile.provider` der Person setzen.
+2. `OrgUnit` anlegen und im selben `UserProfile.organisational_unit` setzen.
+3. `OrgUnitServicePermission(organisational_unit=..., service_type='moinsservice')` anlegen.
+
+Eine **Admin-Rolle ist nicht nötig**. Fehlt die OrgUnit, die passende Permission oder betrifft
+das Angebot einen anderen `service_type`, bleibt der reguläre Review-Ablauf aktiv. Sollen weitere
+Angebotstypen direkt veröffentlicht werden, genügt eine weitere `OrgUnitServicePermission` für
+den jeweiligen Typ – die Regel ist nicht auf MOiNS beschränkt.
+
+Die Direktfreigabe ist damit **keine eigene Rolle**, sondern die Kombination aus
+Angebots-Host (Provider) und zuständiger OrgUnit. Ein reiner Reviewer ohne Provider kann kein
+Angebot einreichen; ein reiner Träger-Nutzer ohne zuständige OrgUnit löst weiterhin den Review aus.
