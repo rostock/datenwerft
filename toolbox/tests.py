@@ -1,5 +1,6 @@
 from json import loads
 from random import choice
+from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
@@ -10,6 +11,23 @@ from .models import Subsets
 
 USERNAME = 'worschdsupp'
 INVALID_API_KEY = 'worschdsupp'
+
+
+class FakeOWSResponse:
+  """
+  Minimale Response für den OWS-Proxy-Test.
+
+  Django übernimmt den Content-Type aus der Upstream-Response; der Test
+  mockt den externen Aufruf, damit weder Erreichbarkeit noch Sprache der
+  Fehlerseite des Live-Dienstes über den Testausgang entscheiden.
+  """
+
+  def __init__(self, content, content_type):
+    self.content = content
+    self.headers = {'content-type': content_type}
+
+  def __iter__(self):
+    yield self.content
 
 
 class SubsetsTestCase(TestCase):
@@ -150,10 +168,14 @@ class OWSProxyTest(OWSProxyTestCase):
       # specific string contained in response?
       self.assertIn(string, str(response.content))
 
-  def test_ows_proxy_view_success(self):
+  @patch('toolbox.views.requests.get')
+  def test_ows_proxy_view_success(self, mock_get):
+    mock_get.return_value = FakeOWSResponse(b'\x89PNG\r\n\x1a\n', 'image/png')
     self.generic_view_test(self.OWS_URL_PATH_VALID, 'image/png')
 
-  def test_ows_proxy_view_error(self):
+  @patch('toolbox.views.requests.get')
+  def test_ows_proxy_view_error(self, mock_get):
+    mock_get.return_value = FakeOWSResponse(b'nicht vorhanden', 'text/html; charset=utf-8')
     self.generic_view_test(self.OWS_URL_PATH_INVALID, 'text/html', 'nicht vorhanden')
 
 
