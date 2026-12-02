@@ -144,8 +144,8 @@ class OWSProxyTest(OWSProxyTestCase):
     response = self.client.get(reverse('toolbox:owsproxy') + url_path)
     # GET successful?
     self.assertEqual(response.status_code, 200)
-    # content type of response as expected?
-    self.assertEqual(response['content-type'].lower(), content_type)
+    # content type of response as expected? (ignore charset parameters)
+    self.assertEqual(response['content-type'].lower().split(';')[0].strip(), content_type)
     if string is not None:
       # specific string contained in response?
       self.assertIn(string, str(response.content))
