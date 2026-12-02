@@ -3,8 +3,16 @@ from unittest.mock import patch
 from django.contrib.auth.models import User
 from django.urls import reverse
 
-from angebotsdb.models.base import Law, Provider, Tag, TargetGroup, Topic
-from angebotsdb.models.services import ChildrenYouthAndFamilyService, WoftGService
+from angebotsdb.models.base import (
+  Law,
+  OrgUnit,
+  OrgUnitServicePermission,
+  Provider,
+  Tag,
+  TargetGroup,
+  Topic,
+)
+from angebotsdb.models.services import ChildrenYouthAndFamilyService, MoinsService, WoftGService
 from angebotsdb.views.forms import SERVICE_FIELD_ORDER, CreatableMultipleChoiceField
 
 from ..abstract import FormViewTestCase, MockResponse, ViewTestCase
@@ -19,7 +27,12 @@ from ..constant_vars import (
   VALID_STRING_B,
   VALID_ZIP,
 )
-from ..functions import login_as_admin, login_as_provider, login_no_role
+from ..functions import (
+  login_as_admin,
+  login_as_provider,
+  login_as_provider_reviewer,
+  login_no_role,
+)
 
 HTML = 'text/html; charset=utf-8'
 PYGEOAPI_PATCH = 'angebotsdb.fields.httpx.get'
@@ -28,6 +41,7 @@ PYGEOAPI_PATCH = 'angebotsdb.fields.httpx.get'
 # SERVICE_FIELD_ORDER gelistet; KijuFa hat zusätzlich catchment_area_urls.
 KIJUFA_FIELD_ORDER = SERVICE_FIELD_ORDER
 WOFTG_FIELD_ORDER = [f for f in SERVICE_FIELD_ORDER if f != 'catchment_area_urls']
+MOINS_FIELD_ORDER = [f for f in SERVICE_FIELD_ORDER if f != 'catchment_area_urls']
 
 
 def _base_service_form_data(topic_pk, law_pk, tag_pk=None, target_group_pk=None):
@@ -924,3 +938,246 @@ class WoftGServiceDeleteViewTest(FormViewTestCase):
     self.generic_post_test(
       login_as_provider, 'woftgservice_delete', {'pk': self.test_object.pk}, {}, 302
     )
+
+
+# ---------------------------------------------------------------------------
+# MoinsService
+# ---------------------------------------------------------------------------
+
+
+class MoinsServiceListViewTest(ViewTestCase):
+  """
+  Testklasse für die Listen-Ansicht von MoinsService.
+  """
+
+  def setUp(self):
+    self.init()
+
+  def test_get_as_admin(self):
+    self.generic_get_test(login_as_admin, 'moinsservice_list', None, 200, HTML, 'MOiNS')
+
+  def test_get_dashboard_as_admin(self):
+    """Dashboard enthält die dynamisch erzeugte MOiNS-Kachel."""
+    login_as_admin(self)
+    response = self.client.get(reverse('angebotsdb:index'))
+    self.assertEqual(response.status_code, 200)
+    self.assertContains(response, 'MOiNS')
+
+
+class MoinsServiceCreateViewTest(ViewTestCase):
+  """
+  Testklasse für die Erstell-Ansicht von MoinsService.
+  """
+
+  @classmethod
+  def setUpTestData(cls):
+    cls.admin_user = User.objects.create_user(username=USERNAME)
+    cls.provider_user = User.objects.create_user(username=USERNAME_PROVIDER)
+    cls.reviewer_user = User.objects.create_user(username=USERNAME_REVIEWER)
+    cls.test_provider = Provider.objects.create(name=VALID_STRING_A)
+    cls.test_topic = Topic.objects.create(name=VALID_STRING_A)
+    cls.test_law = Law.objects.create(law_book='SGB VIII', paragraph='8a')
+    cls.test_tag = Tag.objects.create(name=VALID_STRING_A)
+    cls.test_target_group = TargetGroup.objects.create(name=VALID_STRING_A)
+
+  def setUp(self):
+    self.init()
+
+  def _valid_form_data(self):
+    data = _base_service_form_data(
+      self.test_topic.pk,
+      self.test_law.pk,
+      self.test_tag.pk,
+      target_group_pk=self.test_target_group.pk,
+    )
+    data['setting'] = 'Einzelberatung'
+    # handicap_accessible: weglassen = False
+    return data
+
+  @patch(PYGEOAPI_PATCH, return_value=MockResponse())
+  def test_get_as_provider_200(self, mock_get):
+    self.generic_get_test(login_as_provider, 'moinsservice_create', None, 200, HTML, 'Angebot')
+
+  @patch(PYGEOAPI_PATCH, return_value=MockResponse())
+  def test_get_as_provider_field_order(self, mock_get):
+    """Create-Formular MOiNS: Felder in der Reihenfolge laut OP-Liste."""
+    login_as_provider(self)
+    response = self.client.get(reverse('angebotsdb:moinsservice_create'))
+    form = response.context['form']
+    self.assertEqual(list(form.fields), MOINS_FIELD_ORDER)
+    self.assertNotContains(response, 'Einzugsgebiet:')
+
+  @patch(PYGEOAPI_PATCH, return_value=MockResponse())
+  def test_post_success_as_provider(self, mock_get):
+    self.generic_post_test(
+      login_as_provider, 'moinsservice_create', None, self._valid_form_data(), 302
+    )
+
+  @patch(PYGEOAPI_PATCH, return_value=MockResponse())
+  def test_post_error_missing_target_group(self, mock_get):
+    """Zielgruppe(n) ist Pflichtfeld: POST ohne Zielgruppe führt zu Formularfehler."""
+    login_as_provider(self)
+    data = _base_service_form_data(self.test_topic.pk, self.test_law.pk, self.test_tag.pk)
+    data['setting'] = 'Einzelberatung'
+    response = self.client.post(reverse('angebotsdb:moinsservice_create'), data)
+    self.assertEqual(response.status_code, 200)
+    self.assertIn('target_group', response.context['form'].errors)
+    self.assertFalse(MoinsService.objects.exists())
+
+
+class MoinsServiceUpdateViewTest(FormViewTestCase):
+  """
+  Testklasse für die Bearbeitungs-Ansicht von MoinsService.
+  """
+
+  model = MoinsService
+  create_test_object_in_classmethod = False
+
+  @classmethod
+  def setUpTestData(cls):
+    cls.admin_user = User.objects.create_user(username=USERNAME)
+    cls.provider_user = User.objects.create_user(username=USERNAME_PROVIDER)
+    cls.reviewer_user = User.objects.create_user(username=USERNAME_REVIEWER)
+    cls.test_provider = Provider.objects.create(name=VALID_STRING_A)
+    cls.test_topic = Topic.objects.create(name=VALID_STRING_A)
+    cls.test_law = Law.objects.create(law_book='SGB VIII', paragraph='8a')
+    cls.test_tag = Tag.objects.create(name=VALID_STRING_A)
+    cls.test_target_group = TargetGroup.objects.create(name=VALID_STRING_A)
+    service = MoinsService.objects.create(
+      name=VALID_STRING_A,
+      description='Testbeschreibung',
+      street='Teststraße 1',
+      zip=VALID_ZIP,
+      city='Rostock',
+      email='test@test.de',
+      host=cls.test_provider,
+      expiry_date=VALID_DATE_A,
+      application_needed=False,
+      handicap_accessible=False,
+      phone='0381 123456',
+      costs=0.0,
+      setting='Einzelberatung',
+      geometry=VALID_POINT_DB,
+      status='draft',
+    )
+    service.topic.set([cls.test_topic])
+    service.legal_basis.set([cls.test_law])
+    service.tags.set([cls.test_tag])
+    service.target_group.set([cls.test_target_group])
+    cls.test_object = service
+
+  def setUp(self):
+    self.init()
+
+  def _valid_form_data(self):
+    data = _base_service_form_data(
+      self.test_topic.pk,
+      self.test_law.pk,
+      self.test_tag.pk,
+      target_group_pk=self.test_target_group.pk,
+    )
+    data['name'] = VALID_STRING_B
+    data['setting'] = 'Einzelberatung'
+    return data
+
+  @patch(PYGEOAPI_PATCH, return_value=MockResponse())
+  def test_get_as_provider_200(self, mock_get):
+    self.generic_get_test(
+      login_as_provider,
+      'moinsservice_update',
+      {'pk': self.test_object.pk},
+      200,
+      HTML,
+      VALID_STRING_A,
+    )
+
+  @patch(PYGEOAPI_PATCH, return_value=MockResponse())
+  def test_get_as_provider_field_order(self, mock_get):
+    """Update-Formular MOiNS: Felder in der Reihenfolge laut OP-Liste."""
+    login_as_provider(self)
+    response = self.client.get(
+      reverse('angebotsdb:moinsservice_update', kwargs={'pk': self.test_object.pk})
+    )
+    form = response.context['form']
+    self.assertEqual(list(form.fields), MOINS_FIELD_ORDER)
+    self.assertNotContains(response, 'Einzugsgebiet:')
+
+  @patch(PYGEOAPI_PATCH, return_value=MockResponse())
+  def test_post_success_as_provider(self, mock_get):
+    self.generic_post_test(
+      login_as_provider,
+      'moinsservice_update',
+      {'pk': self.test_object.pk},
+      self._valid_form_data(),
+      302,
+    )
+    self.test_object.refresh_from_db()
+    self.assertEqual(self.test_object.name, VALID_STRING_B)
+
+
+class MoinsServiceListAutoPublishTest(ViewTestCase):
+  """
+  Testklasse für die UI-Kennzeichnung der Direktfreigabe bei MoinsService.
+
+  Ein Nutzer mit Provider UND zuständiger OrgUnit sieht „Veröffentlichen“;
+  ohne zuständige OrgUnit bleibt es bei „Zur Prüfung freigeben“.
+  """
+
+  @classmethod
+  def setUpTestData(cls):
+    cls.admin_user = User.objects.create_user(username=USERNAME)
+    cls.provider_user = User.objects.create_user(username=USERNAME_PROVIDER)
+    cls.reviewer_user = User.objects.create_user(username=USERNAME_REVIEWER)
+    cls.test_provider = Provider.objects.create(name=VALID_STRING_A)
+    cls.test_org_unit = OrgUnit.objects.create(name=VALID_STRING_A)
+    cls.test_topic = Topic.objects.create(name=VALID_STRING_A)
+    cls.test_law = Law.objects.create(law_book='SGB VIII', paragraph='8a')
+    cls.test_target_group = TargetGroup.objects.create(name=VALID_STRING_A)
+    OrgUnitServicePermission.objects.create(
+      organisational_unit=cls.test_org_unit,
+      service_type='moinsservice',
+    )
+    service = MoinsService.objects.create(
+      name=VALID_STRING_A,
+      description='Testbeschreibung',
+      street='Teststraße 1',
+      zip=VALID_ZIP,
+      city='Rostock',
+      email='test@test.de',
+      host=cls.test_provider,
+      expiry_date=VALID_DATE_A,
+      application_needed=False,
+      handicap_accessible=False,
+      phone='0381 123456',
+      costs=0.0,
+      setting='Einzelberatung',
+      geometry=VALID_POINT_DB,
+      status='draft',
+    )
+    service.topic.set([cls.test_topic])
+    service.legal_basis.set([cls.test_law])
+    service.target_group.set([cls.test_target_group])
+    cls.test_object = service
+
+  def setUp(self):
+    self.init()
+
+  def test_list_shows_auto_publish_for_responsible_user(self):
+    """Zuständige OrgUnit: Aktion wird als Veröffentlichen gekennzeichnet."""
+    login_as_provider_reviewer(self)
+    response = self.client.get(reverse('angebotsdb:moinsservice_list'))
+    self.assertEqual(response.status_code, 200)
+    actions = response.context['annotated_objects'][0]['actions']
+    self.assertTrue(actions['auto_publish'])
+    self.assertContains(response, 'data-auto-publish="true"')
+    self.assertContains(response, 'title="Veröffentlichen"')
+
+  def test_list_shows_review_for_provider_without_org_unit(self):
+    """Provider ohne OrgUnit: bisherige Kennzeichnung als Prüfungsfreigabe."""
+    login_as_provider(self)
+    response = self.client.get(reverse('angebotsdb:moinsservice_list'))
+    self.assertEqual(response.status_code, 200)
+    actions = response.context['annotated_objects'][0]['actions']
+    self.assertFalse(actions['auto_publish'])
+    self.assertContains(response, 'data-auto-publish="false"')
+    self.assertContains(response, 'title="Zur Prüfung freigeben"')

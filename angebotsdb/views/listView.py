@@ -1,9 +1,16 @@
+from django.core.exceptions import PermissionDenied
 from django.views.generic import TemplateView
 from django_datatables_view.base_datatable_view import BaseDatatableView
 
 from ..models.base import Provider
 from ..models.services import Service
-from ..utils import get_object_actions, get_user_provider, is_angebotsdb_admin
+from ..utils import (
+  get_object_actions,
+  get_user_provider,
+  is_administrative_user,
+  is_angebotsdb_admin,
+  is_responsible_reviewer,
+)
 from .functions import add_permission_context_elements
 
 
@@ -27,6 +34,10 @@ class ListView(TemplateView):
     """
     Check if user has permission to access the view.
     """
+    if getattr(self.model, 'administrative_model', False) and not is_administrative_user(
+      request.user
+    ):
+      raise PermissionDenied('Sie haben keine Berechtigung, diesen Eintrag zu verwalten.')
     return super().dispatch(request, *args, **kwargs)
 
   def __init__(self, *args, **kwargs):
@@ -117,9 +128,18 @@ class ListView(TemplateView):
           for i, obj in enumerate(queryset, start=1)
         ]
 
+      # Direktfreigabe einmal pro Request bestimmen, nicht pro Zeile.
+      auto_publish = is_service_model and is_responsible_reviewer(
+        self.request.user, self.model.__name__.lower()
+      )
+
       for item in annotated_objects:
         item['actions'] = get_object_actions(
-          self.request.user, item['obj'], self.model, has_draft_copy=item['has_draft_copy']
+          self.request.user,
+          item['obj'],
+          self.model,
+          has_draft_copy=item['has_draft_copy'],
+          auto_publish=auto_publish,
         )
 
       context['model'] = self.model
@@ -145,6 +165,9 @@ class ListView(TemplateView):
       context['model_icon'] = getattr(self.model, 'icon', None)
       context['model_icon_plural'] = getattr(self.model, 'icon_plural', None)
 
-      context['user_can_create'] = is_admin or self.model != Provider
+      if getattr(self.model, 'administrative_model', False):
+        context['user_can_create'] = is_admin
+      else:
+        context['user_can_create'] = is_admin or self.model != Provider
 
     return context

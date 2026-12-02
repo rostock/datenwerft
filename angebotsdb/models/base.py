@@ -239,6 +239,7 @@ class OrgUnit(Base):
   """
 
   # Logical Attributes
+  administrative_model = True
   icon = 'fa-solid fa-sitemap'
   dashboard_mode = 'container_button'
   dashboard_container = 'benutzerverwaltung'
@@ -287,6 +288,7 @@ class OrgUnitServicePermission(Base):
   """
 
   # Logical Attributes
+  administrative_model = True
   icon = 'fa-solid fa-key'
   dashboard_mode = 'container_button'
   dashboard_container = 'benutzerverwaltung'

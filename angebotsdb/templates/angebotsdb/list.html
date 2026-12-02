@@ -109,10 +109,10 @@
                     <i class="fa-solid fa-eye"></i>
                   </a>
                 {% endif %}
-                {# ── Zur Prüfung freigeben ── #}
+                {# ── Zur Prüfung freigeben / Veröffentlichen ── #}
                 {% if actions.submit_for_review %}
                   <span data-bs-toggle="modal" data-bs-target="#submitForReviewModal">
-                    <button type="button" class="btn btn-sm btn-outline-primary me-1" data-bs-toggle="tooltip" data-bs-placement="top" title="Zur Prüfung freigeben" data-submit-url="{% url 'angebotsdb:submit_for_review' model_lower obj.pk %}" data-object-name="{{ obj }}">
+                    <button type="button" class="btn btn-sm btn-outline-primary me-1" data-bs-toggle="tooltip" data-bs-placement="top" title="{% if actions.auto_publish %}Veröffentlichen{% else %}Zur Prüfung freigeben{% endif %}" aria-label="{% if actions.auto_publish %}Veröffentlichen{% else %}Zur Prüfung freigeben{% endif %}" data-auto-publish="{{ actions.auto_publish|yesno:'true,false' }}" data-submit-url="{% url 'angebotsdb:submit_for_review' model_lower obj.pk %}" data-object-name="{{ obj }}">
                       <i class="fa-solid fa-paper-plane"></i>
                     </button>
                   </span>

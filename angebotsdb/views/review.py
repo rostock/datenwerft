@@ -1,6 +1,7 @@
 import logging
 
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.http import HttpResponseBadRequest, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -15,8 +16,10 @@ from ..utils import (
   compute_diff,
   create_service_snapshot,
   get_service_instance,
+  get_user_org_unit,
   is_angebotsdb_admin,
   is_angebotsdb_user,
+  is_responsible_reviewer,
 )
 from .functions import add_permission_context_elements
 
@@ -162,6 +165,122 @@ def _format_snapshot_value(raw_value) -> str:
   return str(raw_value)
 
 
+def _close_open_tasks(service_type: str, service_id: int):
+  """
+  Schließt noch offene ReviewTasks eines Service ab.
+
+  - Offene pending-Tasks werden auf 'rejected' gesetzt; ihre InboxMessages
+    werden als erledigt markiert.
+  - Offene revision_request-Nachrichten auf bereits zurückgewiesenen Tasks
+    werden ebenfalls als erledigt markiert.
+
+  :param service_type: lowercase Modellname
+  :param service_id: Primärschlüssel des Service
+  """
+  old_pending_tasks = ReviewTask.objects.filter(
+    service_type=service_type,
+    service_id=service_id,
+    task_status='pending',
+  )
+  for old_task in old_pending_tasks:
+    InboxMessage.objects.filter(review_task=old_task).update(is_resolved=True)
+  old_pending_tasks.update(task_status='rejected')
+
+  old_rejected_tasks = ReviewTask.objects.filter(
+    service_type=service_type,
+    service_id=service_id,
+    task_status='rejected',
+  )
+  InboxMessage.objects.filter(
+    review_task__in=old_rejected_tasks,
+    message_type='revision_request',
+    is_resolved=False,
+  ).update(is_resolved=True)
+
+
+def _approve_service(review_task: ReviewTask, service):
+  """
+  Gibt den Service frei.
+
+  Wenn der Service eine Draft-Copy ist (published_version_id gesetzt):
+  - Überträgt alle Felder der Draft-Copy auf den Original-Datensatz
+    via apply_draft_to_published() (löscht die Draft-Copy).
+  - Zeigt den ReviewTask auf die PK des Originals um.
+
+  Wenn der Service ein normaler Draft ist:
+  - Setzt service.status = 'published' direkt.
+
+  In beiden Fällen:
+  - approved_snapshot ← submitted_snapshot (Basis für nächsten Diff)
+  - Alle InboxMessages dieses Tasks als erledigt markieren
+
+  :param review_task: der abzuschließende ReviewTask
+  :param service: der freizugebende Service
+  """
+  is_draft_copy = getattr(service, 'published_version_id', None) is not None
+
+  if is_draft_copy:
+    published = service.published_version
+
+    if published is not None:
+      # Felder übertragen, Draft-Copy löschen
+      apply_draft_to_published(draft=service, published=published)
+
+      # ReviewTask auf Original-Service umzeigen
+      review_task.service_id = published.pk
+      review_task.task_status = 'approved'
+      review_task.comments = {}
+      review_task.approved_snapshot = review_task.submitted_snapshot
+      review_task.save(
+        update_fields=[
+          'task_status',
+          'comments',
+          'approved_snapshot',
+          'service_id',
+        ]
+      )
+
+      InboxMessage.objects.filter(review_task=review_task).update(is_resolved=True)
+
+      logger.info(
+        'ReviewTask #%s freigegeben (Draft-Copy) – Original service_type=%s service_id=%s',
+        review_task.pk,
+        review_task.service_type,
+        published.pk,
+      )
+      return
+
+    else:
+      # Fallback: Original wurde inzwischen gelöscht →
+      # Draft-Copy wird selbst zum neuen published Service
+      logger.warning(
+        'ReviewTask #%s: published_version wurde gelöscht. '
+        'Draft-Copy #%s wird direkt als published behandelt.',
+        review_task.pk,
+        service.pk,
+      )
+      # Fallthrough in normalen Approve-Flow
+
+  # Normaler Approve-Flow (kein Draft-Copy oder Fallback)
+  service.published_version = None  # sicherstellen dass kein verwaister FK bleibt
+  service.status = 'published'
+  service.save(update_fields=['status', 'published_version'])
+
+  review_task.task_status = 'approved'
+  review_task.comments = {}
+  review_task.approved_snapshot = review_task.submitted_snapshot
+  review_task.save(update_fields=['task_status', 'comments', 'approved_snapshot'])
+
+  InboxMessage.objects.filter(review_task=review_task).update(is_resolved=True)
+
+  logger.info(
+    'ReviewTask #%s freigegeben – service_type=%s service_id=%s',
+    review_task.pk,
+    review_task.service_type,
+    review_task.service_id,
+  )
+
+
 # ---------------------------------------------------------------------------
 # Phase 3.1 – SubmitForReviewView
 # ---------------------------------------------------------------------------
@@ -200,6 +319,29 @@ class SubmitForReviewView(View):
     # ── Snapshot der aktuellen Einreichung erstellen ─────────────────────────
     submitted_snapshot = create_service_snapshot(service)
 
+    # ── Direktfreigabe prüfen ────────────────────────────────────────────────
+    # Ist die OrgUnit des Einreichenden für diesen Angebotstyp zuständig,
+    # wird sofort veröffentlicht (kein offener Prüfauftrag, keine InboxMessage).
+    service_type = service.__class__.__name__.lower()
+    org_unit = get_user_org_unit(request.user)
+    if is_responsible_reviewer(request.user, service_type):
+      service_pk = service.pk
+      with transaction.atomic(using='angebotsdb'):
+        _close_open_tasks(service_type, service_pk)
+        review_task = ReviewTask.objects.create(
+          service_type=service_type,
+          service_id=service_pk,
+          assigned_org_unit=org_unit,
+          created_by_user_id=request.user.id,
+          reviewed_by_user_id=request.user.id,
+          task_status='approved',
+          submitted_snapshot=submitted_snapshot,
+          approved_snapshot=submitted_snapshot,
+        )
+        _approve_service(review_task, service)
+      logger.info('Direktfreigabe durch OrgUnit %s für %s #%s', org_unit, service_type, service_pk)
+      return redirect(reverse(f'angebotsdb:{service_type}_list'))
+
     # ── Approved-Snapshot aus dem letzten freigegebenen ReviewTask übernehmen ─
     last_approved = (
       ReviewTask.objects.filter(
@@ -225,28 +367,7 @@ class SubmitForReviewView(View):
       )
 
     # ── Eventuell noch offene ReviewTasks für diesen Service abschließen ────
-    # Alte offene Tasks werden als 'rejected' geschlossen und ihre InboxMessages
-    # als erledigt markiert, bevor ein neuer Task erstellt wird.
-    old_pending_tasks = ReviewTask.objects.filter(
-      service_type=service_type,
-      service_id=service_id,
-      task_status='pending',
-    )
-    for old_task in old_pending_tasks:
-      InboxMessage.objects.filter(review_task=old_task).update(is_resolved=True)
-    old_pending_tasks.update(task_status='rejected')
-
-    # ── Offene revision_request-Nachrichten von Ablehnungen auflösen ─────────
-    old_rejected_tasks = ReviewTask.objects.filter(
-      service_type=service_type,
-      service_id=service_id,
-      task_status='rejected',
-    )
-    InboxMessage.objects.filter(
-      review_task__in=old_rejected_tasks,
-      message_type='revision_request',
-      is_resolved=False,
-    ).update(is_resolved=True)
+    _close_open_tasks(service_type, service_id)
 
     # ── ReviewTask erstellen ─────────────────────────────────────────────────
     service.status = 'in_review'
@@ -382,7 +503,7 @@ class ReviewServiceView(View):
       if comments:
         # Sicherheitscheck: Freigabe darf nicht erfolgen wenn Kommentare vorhanden
         return HttpResponseBadRequest('Freigabe nicht möglich solange Kommentare vorhanden sind.')
-      self._approve(review_task, service)
+      _approve_service(review_task, service)
 
     elif action == 'reject':
       if not comments:
@@ -400,86 +521,6 @@ class ReviewServiceView(View):
       return redirect('angebotsdb:review_service', task_id=task_id)
 
     return redirect('angebotsdb:inbox_list')
-
-  def _approve(self, review_task: ReviewTask, service):
-    """
-    Gibt den Service frei.
-
-    Wenn der Service eine Draft-Copy ist (published_version_id gesetzt):
-    - Überträgt alle Felder der Draft-Copy auf den Original-Datensatz
-      via apply_draft_to_published() (löscht die Draft-Copy).
-    - Zeigt den ReviewTask auf die PK des Originals um.
-
-    Wenn der Service ein normaler Draft ist:
-    - Setzt service.status = 'published' direkt.
-
-    In beiden Fällen:
-    - approved_snapshot ← submitted_snapshot (Basis für nächsten Diff)
-    - Alle InboxMessages dieses Tasks als erledigt markieren
-    """
-
-    is_draft_copy = getattr(service, 'published_version_id', None) is not None
-
-    if is_draft_copy:
-      published = service.published_version
-
-      if published is not None:
-        # Felder übertragen, Draft-Copy löschen
-        apply_draft_to_published(draft=service, published=published)
-
-        # ReviewTask auf Original-Service umzeigen
-        review_task.service_id = published.pk
-        review_task.task_status = 'approved'
-        review_task.comments = {}
-        review_task.approved_snapshot = review_task.submitted_snapshot
-        review_task.save(
-          update_fields=[
-            'task_status',
-            'comments',
-            'approved_snapshot',
-            'service_id',
-          ]
-        )
-
-        InboxMessage.objects.filter(review_task=review_task).update(is_resolved=True)
-
-        logger.info(
-          'ReviewTask #%s freigegeben (Draft-Copy) – Original service_type=%s service_id=%s',
-          review_task.pk,
-          review_task.service_type,
-          published.pk,
-        )
-        return
-
-      else:
-        # Fallback: Original wurde inzwischen gelöscht →
-        # Draft-Copy wird selbst zum neuen published Service
-        logger.warning(
-          'ReviewTask #%s: published_version wurde gelöscht. '
-          'Draft-Copy #%s wird direkt als published behandelt.',
-          review_task.pk,
-          service.pk,
-        )
-        # Fallthrough in normalen Approve-Flow
-
-    # Normaler Approve-Flow (kein Draft-Copy oder Fallback)
-    service.published_version = None  # sicherstellen dass kein verwaister FK bleibt
-    service.status = 'published'
-    service.save(update_fields=['status', 'published_version'])
-
-    review_task.task_status = 'approved'
-    review_task.comments = {}
-    review_task.approved_snapshot = review_task.submitted_snapshot
-    review_task.save(update_fields=['task_status', 'comments', 'approved_snapshot'])
-
-    InboxMessage.objects.filter(review_task=review_task).update(is_resolved=True)
-
-    logger.info(
-      'ReviewTask #%s freigegeben – service_type=%s service_id=%s',
-      review_task.pk,
-      review_task.service_type,
-      review_task.service_id,
-    )
 
   def _reject(self, review_task: ReviewTask, service, user_id: int, base_url: str = ''):
     """

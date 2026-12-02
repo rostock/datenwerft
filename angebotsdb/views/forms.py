@@ -28,6 +28,7 @@ from ..utils import (
   get_user_provider,
   is_angebotsdb_admin,
   is_angebotsdb_user,
+  is_administrative_user,
 )
 from .functions import add_permission_context_elements
 
@@ -268,6 +269,10 @@ class GenericCreateView(CreateView):
       is_angebotsdb_user(request.user) or request.user.is_superuser or request.user.is_staff
     ):
       return HttpResponseForbidden("You don't have permission to access this resource")
+    if getattr(self.model, 'administrative_model', False) and not is_administrative_user(
+      request.user
+    ):
+      raise PermissionDenied('Sie haben keine Berechtigung, diesen Eintrag zu verwalten.')
     self.fields = '__all__'
     return super().dispatch(request, *args, **kwargs)
 
@@ -531,6 +536,10 @@ class GenericUpdateView(UpdateView):
       is_angebotsdb_user(request.user) or request.user.is_superuser or request.user.is_staff
     ):
       return HttpResponseForbidden("You don't have permission to access this resource")
+    if getattr(self.model, 'administrative_model', False) and not is_administrative_user(
+      request.user
+    ):
+      raise PermissionDenied('Sie haben keine Berechtigung, diesen Eintrag zu verwalten.')
     self.fields = '__all__'
     self._editing_published = False
 
@@ -913,6 +922,10 @@ class GenericDeleteView(DeleteView):
     Nutzer berechtigt ist, dieses Objekt zu löschen (Provider-Vergleich).
     Admins und Superuser dürfen alle Objekte löschen.
     """
+    if getattr(self.model, 'administrative_model', False) and not is_administrative_user(
+      self.request.user
+    ):
+      raise PermissionDenied('Sie haben keine Berechtigung, diesen Eintrag zu löschen.')
     obj = super().get_object(queryset)
     is_service_model = not self.model._meta.abstract and issubclass(self.model, Service)
     if is_service_model and not authorized_to_edit(self.request.user, obj):

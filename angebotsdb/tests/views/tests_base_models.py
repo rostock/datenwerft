@@ -22,7 +22,7 @@ from ..constant_vars import (
   VALID_STRING_B,
   VALID_ZIP,
 )
-from ..functions import login_as_admin, login_no_role
+from ..functions import login_as_admin, login_as_provider, login_no_role
 
 HTML = 'text/html; charset=utf-8'
 
@@ -383,6 +383,10 @@ class OrgUnitListViewTest(ViewTestCase):
   def test_get_as_admin(self):
     self.generic_get_test(login_as_admin, 'orgunit_list', None, 200, HTML, 'Organisationseinheit')
 
+  def test_get_as_provider_403(self):
+    self.test_provider = Provider.objects.create(name=VALID_STRING_A)
+    self.generic_get_test(login_as_provider, 'orgunit_list', None, 403, HTML, '')
+
 
 class OrgUnitCreateViewTest(ViewTestCase):
   """
@@ -399,6 +403,10 @@ class OrgUnitCreateViewTest(ViewTestCase):
 
   def test_get_no_role_403(self):
     self.generic_get_test(login_no_role, 'orgunit_create', None, 403, HTML, '')
+
+  def test_get_as_provider_403(self):
+    self.test_provider = Provider.objects.create(name=VALID_STRING_A)
+    self.generic_get_test(login_as_provider, 'orgunit_create', None, 403, HTML, '')
 
   def test_post_success(self):
     self.generic_post_test(login_as_admin, 'orgunit_create', None, {'name': VALID_STRING_A}, 302)
@@ -428,6 +436,12 @@ class OrgUnitUpdateViewTest(FormViewTestCase):
       login_no_role, 'orgunit_update', {'pk': self.test_object.pk}, 403, HTML, ''
     )
 
+  def test_get_as_provider_403(self):
+    self.test_provider = Provider.objects.create(name=VALID_STRING_B)
+    self.generic_get_test(
+      login_as_provider, 'orgunit_update', {'pk': self.test_object.pk}, 403, HTML, ''
+    )
+
   def test_post_success(self):
     self.generic_post_test(
       login_as_admin, 'orgunit_update', {'pk': self.test_object.pk}, {'name': VALID_STRING_B}, 302
@@ -451,6 +465,38 @@ class OrgUnitDeleteViewTest(FormViewTestCase):
   def test_post_ajax_delete_as_admin(self):
     self.generic_ajax_delete_test(
       login_as_admin, 'orgunit_delete', {'pk': self.test_object.pk}, True
+    )
+
+
+class OrgUnitServicePermissionViewTest(ViewTestCase):
+  """
+  Testklasse für die Verwaltung von OrgUnitServicePermission.
+  """
+
+  def setUp(self):
+    self.init()
+    self.test_org_unit = OrgUnit.objects.create(name=VALID_STRING_A)
+
+  def test_list_as_admin(self):
+    self.generic_get_test(
+      login_as_admin,
+      'orgunitservicepermission_list',
+      None,
+      200,
+      HTML,
+      'OE-Angebot',
+    )
+
+  def test_create_as_provider_403(self):
+    """Träger-Nutzer dürfen keine OE-Angebot-Berechtigungen anlegen."""
+    self.test_provider = Provider.objects.create(name=VALID_STRING_A)
+    self.generic_get_test(
+      login_as_provider,
+      'orgunitservicepermission_create',
+      None,
+      403,
+      HTML,
+      '',
     )
 
 
@@ -643,3 +689,20 @@ class UserProfileFormViewTest(FormViewTestCase):
     )
     self.assertEqual(response.status_code, 200)
     self.assertNotIn('receive_email_notifications', response.context['form'].fields)
+
+  def test_create_as_provider_403(self):
+    """Träger-Nutzer dürfen keine Benutzerprofile anlegen."""
+    self.test_provider = Provider.objects.create(name=VALID_STRING_A)
+    self.generic_get_test(login_as_provider, 'userprofile_create', None, 403, HTML, '')
+
+  def test_update_as_provider_403(self):
+    """Träger-Nutzer dürfen keine Benutzerprofile bearbeiten."""
+    self.test_provider = Provider.objects.create(name=VALID_STRING_A)
+    self.generic_get_test(
+      login_as_provider,
+      'userprofile_update',
+      {'pk': self.test_object.pk},
+      403,
+      HTML,
+      '',
+    )

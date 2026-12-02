@@ -25,9 +25,15 @@ Felder wie Name, Beschreibung, Adresse, Geometrie (Punkt), Lebenslagen, Zielgrup
 | ------------------------------- | --------------------------------------------- | ---------------------------------------------- |
 | `ChildrenYouthAndFamilyService` | Angebote für Kinder, Jugendliche und Familien | Einzugsgebiet (PyGeoAPI), Kosten, Setting      |
 | `WoftGService`                  | Angebote im Rahmen des WoftG M-V              | Kosten, Setting, barrierefreier Zugang (Bool.) |
+| `MoinsService`                  | MOiNS-Angebote                                | Kosten, Setting, barrierefreier Zugang (Bool.), kein Einzugsgebiet |
 
 Neue Angebotstypen können durch Ableitung von `Service` ergänzt werden – die generischen
 CRUD-Views, die URL-Registrierung und der Redaktionsprozess greifen automatisch.
+
+Die **Direktfreigabe bei Personalunion** ist nicht an einen einzelnen Angebotstyp gebunden.
+Sie greift für jedes Angebot, dessen `service_type` durch eine `OrgUnitServicePermission` der
+Organisationseinheit der einreichenden Person abgedeckt ist. Details siehe
+[Redaktionsprozess](docs/redaktionsprozess.md).
 
 ## Dokumentation
 

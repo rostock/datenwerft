@@ -4,13 +4,13 @@
     <div class="modal-content">
       <div class="modal-header">
         <h5 class="modal-title" id="submitForReviewModalLabel">
-          <i class="fa-solid fa-paper-plane me-2"></i>Zur Prüfung freigeben
+          <i class="fa-solid fa-paper-plane me-2"></i><span id="submitForReviewModalTitle">Zur Prüfung freigeben</span>
         </h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Schließen"></button>
       </div>
       <div class="modal-body">
-        <p>Möchten Sie <strong id="submitForReviewObjectName"></strong> zur Prüfung freigeben?</p>
-        <p class="text-muted small">
+        <p>Möchten Sie <strong id="submitForReviewObjectName"></strong> <span id="submitForReviewQuestion">zur Prüfung freigeben</span>?</p>
+        <p class="text-muted small" id="submitForReviewExplanation">
           Das Angebot wird in den Status <em>In Prüfung</em> versetzt und kann bis zur Entscheidung nicht mehr bearbeitet werden.
         </p>
       </div>
@@ -21,7 +21,7 @@
         <form id="submitForReviewForm" method="post" action="" class="d-inline">
           {% csrf_token %}
           <button type="submit" class="btn btn-primary">
-            <i class="fa-solid fa-paper-plane me-1"></i>Zur Prüfung freigeben
+            <i class="fa-solid fa-paper-plane me-1"></i><span id="submitForReviewSubmitLabel">Zur Prüfung freigeben</span>
           </button>
         </form>
       </div>
@@ -33,6 +33,10 @@
   document.addEventListener('DOMContentLoaded', function() {
     const submitForReviewModal = document.getElementById('submitForReviewModal');
     const submitForReviewForm = document.getElementById('submitForReviewForm');
+    const submitForReviewTitle = document.getElementById('submitForReviewModalTitle');
+    const submitForReviewQuestion = document.getElementById('submitForReviewQuestion');
+    const submitForReviewExplanation = document.getElementById('submitForReviewExplanation');
+    const submitForReviewSubmitLabel = document.getElementById('submitForReviewSubmitLabel');
 
     if (submitForReviewModal) {
       submitForReviewModal.addEventListener('show.bs.modal', function(event) {
@@ -45,8 +49,24 @@
 
         const submitUrl = button.getAttribute('data-submit-url');
         const objectName = button.getAttribute('data-object-name');
+        const autoPublish = button.getAttribute('data-auto-publish') === 'true';
 
         document.getElementById('submitForReviewObjectName').textContent = objectName;
+
+        if (autoPublish) {
+          // Zuständige OrgUnit: sofortige Veröffentlichung ohne Prüfung
+          submitForReviewTitle.textContent = 'Angebot veröffentlichen';
+          submitForReviewQuestion.textContent = 'veröffentlichen';
+          submitForReviewExplanation.textContent = 'Das Angebot wird sofort veröffentlicht, da Ihre Organisationseinheit für diesen Angebotstyp zuständig ist.';
+          submitForReviewSubmitLabel.textContent = 'Veröffentlichen';
+        } else {
+          // Regulärer Review-Ablauf
+          submitForReviewTitle.textContent = 'Zur Prüfung freigeben';
+          submitForReviewQuestion.textContent = 'zur Prüfung freigeben';
+          submitForReviewExplanation.innerHTML = 'Das Angebot wird in den Status <em>In Prüfung</em> versetzt und kann bis zur Entscheidung nicht mehr bearbeitet werden.';
+          submitForReviewSubmitLabel.textContent = 'Zur Prüfung freigeben';
+        }
+
         submitForReviewForm.action = submitUrl;
       });
     }

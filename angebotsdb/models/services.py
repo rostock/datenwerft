@@ -228,3 +228,26 @@ class WoftGService(Service):
   class Meta:
     verbose_name = 'Angebot im Rahmen des WoftG M-V'
     verbose_name_plural = 'Angebote im Rahmen des WoftG M-V'
+
+
+class MoinsService(Service):
+  """
+  Angebot im Rahmen von MOiNS.
+  """
+
+  # Logic Attributes
+  icon = 'fa-solid fa-hand-holding-heart'
+  dashboard_mode = 'tile'
+  dashboard_color = 'primary'
+  dashboard_admin_only = False
+
+  # Database Fields
+  setting = TextField(verbose_name='Angebotsdurchführung')
+  application_needed = BooleanField(verbose_name='Antrag erforderlich?')
+  phone = CharField(max_length=255, verbose_name='Telefonnummer')
+  costs = FloatField(verbose_name='Kosten in Euro')
+  handicap_accessible = BooleanField(verbose_name='Barrierefreier Zugang?')
+
+  class Meta:
+    verbose_name = 'MOiNS-Angebot'
+    verbose_name_plural = 'MOiNS-Angebote'

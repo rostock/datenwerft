@@ -153,6 +153,32 @@ Table angebotsdb_woftgservice {
   Note: 'Angebote im Rahmen des WoftG M-V'
 }
 
+Table angebotsdb_moinsservice {
+  id integer [pk, increment]
+  name varchar(255) [not null]
+  description text [not null]
+  geometry point [not null, note: 'SRID 25833']
+  street varchar(150) [not null]
+  zip integer [not null]
+  city varchar(100) [not null]
+  email varchar(255) [not null]
+  contact_hours text
+  expiry_date date [not null]
+  info_url varchar(500)
+  status varchar(20) [not null, default: 'draft', note: 'draft | in_review | revision_needed | published']
+  host_id integer [not null, ref: > provider.id]
+  published_version_id integer [null, ref: > angebotsdb_moinsservice.id]
+  setting text [not null]
+  application_needed boolean [not null]
+  phone varchar(255) [not null]
+  costs float [not null]
+  handicap_accessible boolean [not null]
+  created_at datetime [not null]
+  updated_at datetime [not null]
+
+  Note: 'MOiNS-Angebote (ohne Einzugsgebiet/PyGeoAPI)'
+}
+
 // ----- M2M-Zwischentabellen (Service ↔ Stammdaten) -------------------
 
 Table angebotsdb_childrenyouthandfamilyservice_topic {
@@ -224,6 +250,42 @@ Table angebotsdb_woftgservice_tags {
 
   indexes {
     (woftgservice_id, tag_id) [pk]
+  }
+}
+
+Table angebotsdb_moinsservice_topic {
+  moinsservice_id integer [ref: > angebotsdb_moinsservice.id]
+  topic_id integer [ref: > topic.id]
+
+  indexes {
+    (moinsservice_id, topic_id) [pk]
+  }
+}
+
+Table angebotsdb_moinsservice_target_group {
+  moinsservice_id integer [ref: > angebotsdb_moinsservice.id]
+  target_group_id integer [ref: > target_group.id]
+
+  indexes {
+    (moinsservice_id, target_group_id) [pk]
+  }
+}
+
+Table angebotsdb_moinsservice_legal_basis {
+  moinsservice_id integer [ref: > angebotsdb_moinsservice.id]
+  law_id integer [ref: > law.id]
+
+  indexes {
+    (moinsservice_id, law_id) [pk]
+  }
+}
+
+Table angebotsdb_moinsservice_tags {
+  moinsservice_id integer [ref: > angebotsdb_moinsservice.id]
+  tag_id integer [ref: > tag.id]
+
+  indexes {
+    (moinsservice_id, tag_id) [pk]
   }
 }
 

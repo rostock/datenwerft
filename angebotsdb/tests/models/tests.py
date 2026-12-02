@@ -16,6 +16,7 @@ from angebotsdb.models.base import (
 )
 from angebotsdb.models.services import (
   ChildrenYouthAndFamilyService,
+  MoinsService,
   WoftGService,
 )
 
@@ -395,6 +396,90 @@ class WoftGServiceModelTest(ModelTestCase):
     self.assertEqual(self.test_object.tags.count(), 1)
     self.assertEqual(self.test_object.tags.first().name, VALID_STRING_A)
     self.assertEqual(Tag.objects.first().woftgservice.count(), 1)
+
+
+class MoinsServiceModelTest(ModelTestCase):
+  """
+  Testklasse für das Modell MoinsService.
+  """
+
+  model = MoinsService
+  create_test_object_in_classmethod = False
+
+  @classmethod
+  def setUpTestData(cls):
+    provider = Provider.objects.create(name=VALID_STRING_A)
+    topic = Topic.objects.create(name=VALID_STRING_A)
+    law = Law.objects.create(law_book='SGB VIII', paragraph='8a')
+    tag = Tag.objects.create(name=VALID_STRING_A)
+    cls.test_object = MoinsService.objects.create(
+      name=VALID_STRING_A,
+      description='Testbeschreibung',
+      street='Teststraße 1',
+      zip=VALID_ZIP,
+      city='Rostock',
+      email='test@test.de',
+      host=provider,
+      expiry_date=VALID_DATE_A,
+      application_needed=False,
+      phone='0381 123456',
+      costs=0.0,
+      setting='Einzelberatung',
+      handicap_accessible=False,
+      geometry=VALID_POINT_DB,
+    )
+    cls.test_object.topic.set([topic])
+    cls.test_object.legal_basis.set([law])
+    cls.test_object.tags.set([tag])
+    cls.attributes_values_db_updated = {'name': VALID_STRING_B}
+
+  def setUp(self):
+    self.init()
+
+  def test_create(self):
+    self.assertIsNotNone(self.test_object.pk)
+    self.assertEqual(self.model.objects.count(), 1)
+    self.assertEqual(self.test_object.setting, 'Einzelberatung')
+    self.assertEqual(self.test_object.phone, '0381 123456')
+    self.assertEqual(self.test_object.costs, 0.0)
+    self.assertFalse(self.test_object.application_needed)
+    self.assertFalse(self.test_object.handicap_accessible)
+
+  def test_update(self):
+    self.generic_update_test()
+
+  def test_delete(self):
+    self.test_object.delete()
+    self.assertEqual(self.model.objects.count(), 0)
+
+  def test_string_representation(self):
+    self.generic_string_representation_test(VALID_STRING_A)
+
+  def test_tags_m2m(self):
+    self.assertEqual(self.test_object.tags.count(), 1)
+    self.assertEqual(self.test_object.tags.first().name, VALID_STRING_A)
+    self.assertEqual(Tag.objects.first().moinsservice.count(), 1)
+
+  def test_field_values_roundtrip(self):
+    self.test_object.application_needed = True
+    self.test_object.phone = '0381 654321'
+    self.test_object.costs = 12.5
+    self.test_object.setting = 'Gruppenangebot'
+    self.test_object.handicap_accessible = True
+    self.test_object.save()
+    self.test_object.refresh_from_db()
+    self.assertTrue(self.test_object.application_needed)
+    self.assertEqual(self.test_object.phone, '0381 654321')
+    self.assertEqual(self.test_object.costs, 12.5)
+    self.assertEqual(self.test_object.setting, 'Gruppenangebot')
+    self.assertTrue(self.test_object.handicap_accessible)
+
+  def test_no_catchment_area_urls(self):
+    self.assertFalse(hasattr(MoinsService, 'catchment_area_urls'))
+
+  def test_meta_verbose_names(self):
+    self.assertEqual(MoinsService._meta.verbose_name, 'MOiNS-Angebot')
+    self.assertEqual(MoinsService._meta.verbose_name_plural, 'MOiNS-Angebote')
 
 
 # ---------------------------------------------------------------------------
