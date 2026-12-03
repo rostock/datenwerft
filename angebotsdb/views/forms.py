@@ -26,9 +26,9 @@ from ..utils import (
   get_reviewer_info,
   get_service_instance,
   get_user_provider,
+  is_administrative_user,
   is_angebotsdb_admin,
   is_angebotsdb_user,
-  is_administrative_user,
 )
 from .functions import add_permission_context_elements
 

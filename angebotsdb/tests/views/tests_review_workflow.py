@@ -139,9 +139,7 @@ class SubmitForReviewViewTest(FormViewTestCase):
     )
     self.users_group.user_set.add(self.reviewer_user)
     self.client.force_login(self.reviewer_user)
-    response = self.client.post(
-      reverse('angebotsdb:submit_for_review', kwargs=self._view_args())
-    )
+    response = self.client.post(reverse('angebotsdb:submit_for_review', kwargs=self._view_args()))
     self.assertEqual(response.status_code, 403)
     self.test_object.refresh_from_db()
     self.assertEqual(self.test_object.status, 'draft')
@@ -150,9 +148,7 @@ class SubmitForReviewViewTest(FormViewTestCase):
   def test_post_as_reviewer_without_provider_403(self):
     """Reiner Reviewer (nur OrgUnit) darf kein Angebot einreichen."""
     login_as_reviewer(self)
-    response = self.client.post(
-      reverse('angebotsdb:submit_for_review', kwargs=self._view_args())
-    )
+    response = self.client.post(reverse('angebotsdb:submit_for_review', kwargs=self._view_args()))
     self.assertEqual(response.status_code, 403)
     self.test_object.refresh_from_db()
     self.assertEqual(self.test_object.status, 'draft')
