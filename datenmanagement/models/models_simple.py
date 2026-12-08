@@ -876,6 +876,80 @@ class Beschluesse_Bau_Planungsausschuss(SimpleModel):
 post_delete.connect(delete_pdf, sender=Beschluesse_Bau_Planungsausschuss)
 
 
+class Bildungseinrichtungen_nachhaltige_Entwicklung(SimpleModel):
+  """
+  Bildungseinrichtungen für nachhaltige Entwicklung
+  """
+
+  adresse = ForeignKey(
+    to=Adressen,
+    verbose_name='Adresse',
+    on_delete=SET_NULL,
+    db_column='adresse',
+    to_field='uuid',
+    related_name='%(app_label)s_%(class)s_adressen',
+    blank=True,
+    null=True,
+  )
+  bezeichnung = CharField(
+    verbose_name='Bezeichnung', max_length=255, validators=standard_validators
+  )
+  telefon_festnetz = CharField(
+    verbose_name='Telefon (Festnetz)',
+    max_length=255,
+    blank=True,
+    null=True,
+    validators=[RegexValidator(regex=rufnummer_regex, message=rufnummer_message)],
+  )
+  telefon_mobil = CharField(
+    verbose_name='Telefon (mobil)',
+    max_length=255,
+    blank=True,
+    null=True,
+    validators=[RegexValidator(regex=rufnummer_regex, message=rufnummer_message)],
+  )
+  email = CharField(
+    verbose_name='E-Mail-Adresse',
+    max_length=255,
+    blank=True,
+    null=True,
+    validators=[EmailValidator(message=email_message)],
+  )
+  website = CharField(
+    verbose_name='Website',
+    max_length=255,
+    blank=True,
+    null=True,
+    validators=[URLValidator(message=url_message)],
+  )
+  geometrie = point_field
+
+  class Meta(SimpleModel.Meta):
+    db_table = 'fachdaten_adressbezug"."bildungseinrichtungen_nachhaltige_entwicklung_hro'
+    verbose_name = 'Bildungseinrichtung für nachhaltige Entwicklung'
+    verbose_name_plural = 'Bildungseinrichtungen für nachhaltige Entwicklung'
+
+  class BasemodelMeta(SimpleModel.BasemodelMeta):
+    description = (
+      'Bildungseinrichtungen für nachhaltige Entwicklung '
+      'in der Hanse- und Universitätsstadt Rostock und Umgebung'
+    )
+    address_type = 'Adresse'
+    address_mandatory = True
+    geometry_type = 'Point'
+    list_fields = {
+      'aktiv': 'aktiv?',
+      'adresse': 'Adresse',
+      'bezeichnung': 'Bezeichnung',
+    }
+    list_fields_with_foreign_key = {'adresse': 'adresse'}
+    map_feature_tooltip_fields = ['bezeichnung']
+    map_filter_fields = {'bezeichnung': 'Bezeichnung'}
+
+  def __str__(self):
+    return self.bezeichnung + (' [Adresse: ' + str(self.adresse) + ']' if self.adresse else '')
+
+
 class Bildungstraeger(SimpleModel):
   """
   Bildungsträger
