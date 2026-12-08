@@ -1,3 +1,7 @@
+--
+-- PostgreSQL database dump
+--
+
 SET statement_timeout = 0;
 SET lock_timeout = 0;
 SET idle_in_transaction_session_timeout = 0;
@@ -3427,6 +3431,28 @@ CREATE TABLE fachdaten_adressbezug.beschluesse_bau_planungsausschuss_hro (
     vorhabenbezeichnung character varying(255) NOT NULL,
     bearbeiter character varying(255) NOT NULL,
     pdf character varying(255) NOT NULL,
+    geometrie public.geometry(Point,25833) NOT NULL,
+    deaktiviert date
+);
+
+
+--
+-- Name: bildungseinrichtungen_nachhaltige_entwicklung_hro; Type: TABLE; Schema: fachdaten_adressbezug; Owner: -
+--
+
+CREATE TABLE fachdaten_adressbezug.bildungseinrichtungen_nachhaltige_entwicklung_hro (
+    uuid uuid DEFAULT public.uuid_generate_v4() NOT NULL,
+    aktualisiert date DEFAULT (now())::date NOT NULL,
+    erstellt date DEFAULT (now())::date NOT NULL,
+    id_fachsystem character varying(255),
+    id_zielsystem character varying(255),
+    aktiv boolean DEFAULT true NOT NULL,
+    adresse uuid,
+    bezeichnung character varying(255) NOT NULL,
+    telefon_festnetz character varying(255),
+    telefon_mobil character varying(255),
+    email character varying(255),
+    website character varying(255),
     geometrie public.geometry(Point,25833) NOT NULL,
     deaktiviert date
 );
@@ -7066,6 +7092,14 @@ ALTER TABLE ONLY fachdaten_adressbezug.behinderteneinrichtungen_hro
 
 ALTER TABLE ONLY fachdaten_adressbezug.beschluesse_bau_planungsausschuss_hro
     ADD CONSTRAINT beschluesse_bau_planungsausschuss_hro_pk PRIMARY KEY (uuid);
+
+
+--
+-- Name: bildungseinrichtungen_nachhaltige_entwicklung_hro bildungseinrichtungen_nachhaltige_entwicklung_hro_pk; Type: CONSTRAINT; Schema: fachdaten_adressbezug; Owner: -
+--
+
+ALTER TABLE ONLY fachdaten_adressbezug.bildungseinrichtungen_nachhaltige_entwicklung_hro
+    ADD CONSTRAINT bildungseinrichtungen_nachhaltige_entwicklung_hro_pk PRIMARY KEY (uuid);
 
 
 --
