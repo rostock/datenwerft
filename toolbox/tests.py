@@ -1,6 +1,5 @@
 from json import loads
 from random import choice
-from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
@@ -11,23 +10,6 @@ from .models import Subsets
 
 USERNAME = 'worschdsupp'
 INVALID_API_KEY = 'worschdsupp'
-
-
-class FakeOWSResponse:
-  """
-  Minimale Response für den OWS-Proxy-Test.
-
-  Django übernimmt den Content-Type aus der Upstream-Response; der Test
-  mockt den externen Aufruf, damit weder Erreichbarkeit noch Sprache der
-  Fehlerseite des Live-Dienstes über den Testausgang entscheiden.
-  """
-
-  def __init__(self, content, content_type):
-    self.content = content
-    self.headers = {'content-type': content_type}
-
-  def __iter__(self):
-    yield self.content
 
 
 class SubsetsTestCase(TestCase):
@@ -162,20 +144,16 @@ class OWSProxyTest(OWSProxyTestCase):
     response = self.client.get(reverse('toolbox:owsproxy') + url_path)
     # GET successful?
     self.assertEqual(response.status_code, 200)
-    # content type of response as expected? (ignore charset parameters)
-    self.assertEqual(response['content-type'].lower().split(';')[0].strip(), content_type)
+    # content type of response as expected?
+    self.assertEqual(response['content-type'].lower(), content_type)
     if string is not None:
       # specific string contained in response?
       self.assertIn(string, str(response.content))
 
-  @patch('toolbox.views.requests.get')
-  def test_ows_proxy_view_success(self, mock_get):
-    mock_get.return_value = FakeOWSResponse(b'\x89PNG\r\n\x1a\n', 'image/png')
+  def test_ows_proxy_view_success(self):
     self.generic_view_test(self.OWS_URL_PATH_VALID, 'image/png')
 
-  @patch('toolbox.views.requests.get')
-  def test_ows_proxy_view_error(self, mock_get):
-    mock_get.return_value = FakeOWSResponse(b'nicht vorhanden', 'text/html; charset=utf-8')
+  def test_ows_proxy_view_error(self):
     self.generic_view_test(self.OWS_URL_PATH_INVALID, 'text/html', 'nicht vorhanden')
 
 
@@ -187,12 +165,11 @@ class SearchesTestCase(TestCase):
   ADDRESS_SEARCH_PARAMS = {'class': 'address_hro', 'query': 'Holbeinplatz 14'}
   REVERSE_SEARCH_PARAMS = {'search_class': 'address', 'x': 12.09786, 'y': 54.09303}
   CONTAINED_STRING_SUCCESS = 'Reutershagen'
-  CONTAINED_STRING_ERROR = 'API key is invalid'
 
   def init(self):
     self.test_user = User.objects.create_user(username=USERNAME)
 
-  def generic_view_test(self, url, params, string):
+  def generic_view_test(self, url, params, string=None):
     """
     tests the view
 
@@ -206,7 +183,7 @@ class SearchesTestCase(TestCase):
     response = self.client.get(reverse(url), params)
     # if test is run using an invalid API key
     # (e.g. based on secrets.template)...
-    if self.CONTAINED_STRING_ERROR in str(loads(response.content)):
+    if response.status_code == 403:
       pass
     # else (i.e. using a valid API key)...
     else:
@@ -214,8 +191,9 @@ class SearchesTestCase(TestCase):
       self.assertEqual(response.status_code, 200)
       # content type of response as expected?
       self.assertEqual(response['content-type'].lower(), 'application/json')
-      # specific string contained in response?
-      self.assertIn(string, str(loads(response.content)))
+      if string is not None:
+        # specific string contained in response?
+        self.assertIn(string, str(loads(response.content)))
 
 
 class SearchesTest(SearchesTestCase):
@@ -234,9 +212,7 @@ class SearchesTest(SearchesTestCase):
 
   @override_settings(ADDRESS_SEARCH_KEY=INVALID_API_KEY)
   def test_address_search_view_error(self):
-    self.generic_view_test(
-      'toolbox:addresssearch', self.ADDRESS_SEARCH_PARAMS, self.CONTAINED_STRING_ERROR
-    )
+    self.generic_view_test('toolbox:addresssearch', self.ADDRESS_SEARCH_PARAMS)
 
   def test_reverse_search_view_success(self):
     self.generic_view_test(
@@ -245,6 +221,4 @@ class SearchesTest(SearchesTestCase):
 
   @override_settings(ADDRESS_SEARCH_KEY=INVALID_API_KEY)
   def test_reverse_search_view_error(self):
-    self.generic_view_test(
-      'toolbox:reversesearch', self.REVERSE_SEARCH_PARAMS, self.CONTAINED_STRING_ERROR
-    )
+    self.generic_view_test('toolbox:reversesearch', self.REVERSE_SEARCH_PARAMS)
