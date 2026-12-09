@@ -932,7 +932,7 @@ class Bildungseinrichtungen_nachhaltige_Entwicklung(SimpleModel):
   class BasemodelMeta(SimpleModel.BasemodelMeta):
     description = (
       'Bildungseinrichtungen für nachhaltige Entwicklung '
-      'in der Hanse- und Universitätsstadt Rostock und Umgebung'
+      'in der Hanse- und Universitätsstadt Rostock'
     )
     address_type = 'Adresse'
     address_mandatory = True
