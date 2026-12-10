@@ -260,8 +260,8 @@ sudo systemctl enable rq-worker.service
 sudo systemctl start rq-worker.service
 ```
 
-3. Wenn das Deployment mittels _Apache HTTP Server_ realisiert werden soll, **muss** dessen Modul [_mod_wsgi_](https://modwsgi.readthedocs.io) (für _Python_ 3.x) installiert sein, das ein Web Server Gateway Interface (WSGI) für das Hosting von _Python_-Anwendungen zur Verfügung stellt.
-4. Konfigurationsdatei des _Apache HTTP Servers_ öffnen und in etwa folgenden Inhalt einfügen (in diesem Beispiel nutzt die virtuelle _Python_-Umgebung einen _Python_-Interpreter der Version 3.x):
+3. Wenn das Deployment mittels _Apache HTTP Server_ realisiert werden soll, **muss** dessen Modul [_mod_wsgi_](https://modwsgi.readthedocs.io) (für _Python_ 3.1x) installiert sein, das ein Web Server Gateway Interface (WSGI) für das Hosting von _Python_-Anwendungen zur Verfügung stellt.
+4. Konfigurationsdatei des _Apache HTTP Servers_ öffnen und in etwa folgenden Inhalt einfügen (in diesem Beispiel nutzt die virtuelle _Python_-Umgebung einen _Python_-Interpreter der Version 3.1x):
 
 ```apache
 Alias                 /datenwerft/static /path/to/datenwerft/datenwerft/static
@@ -270,19 +270,20 @@ WSGIDaemonProcess     datenwerft processes=[Anzahl CPU x 2] threads=[Anzahl GB R
 WSGIProcessGroup      datenwerft
 WSGIScriptAlias       /datenwerft /path/to/datenwerft/datenwerft/wsgi.py process-group=datenwerft
 WSGIApplicationGroup  %{GLOBAL}
+WSGIPassAuthorization On
 
 <Directory /path/to/datenwerft/datenwerft>
+  AllowOverride None
   <Files wsgi.py>
-    Order deny,allow
     Require all granted
   </Files>
 </Directory>
 <Directory /path/to/datenwerft/static>
-  Order deny,allow
+  AllowOverride None
   Require all granted
 </Directory>
 <Directory /path/to/datenwerft/uploads>
-  Order deny,allow
+  AllowOverride None
   Require all granted
 </Directory>
 ```
