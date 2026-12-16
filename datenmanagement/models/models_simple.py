@@ -6343,6 +6343,104 @@ class Toiletten(SimpleModel):
     )
 
 
+class Touristeninformationsbueros(SimpleModel):
+  """
+  Touristeninformationsbüros
+  """
+
+  adresse = ForeignKey(
+    to=Adressen,
+    verbose_name='Adresse',
+    on_delete=SET_NULL,
+    db_column='adresse',
+    to_field='uuid',
+    related_name='%(app_label)s_%(class)s_adressen',
+    blank=True,
+    null=True,
+  )
+  bezeichnung = CharField(
+    verbose_name='Bezeichnung', max_length=255, validators=standard_validators
+  )
+  traeger = ForeignKey(
+    to=Bewirtschafter_Betreiber_Traeger_Eigentuemer,
+    verbose_name='Träger',
+    on_delete=RESTRICT,
+    db_column='traeger',
+    to_field='uuid',
+    related_name='%(app_label)s_%(class)s_traeger',
+  )
+  barrierefrei = BooleanField(verbose_name=' barrierefrei?', blank=True, null=True)
+  zeiten = CharField(verbose_name='Öffnungszeiten', max_length=255, blank=True, null=True)
+  telefon_festnetz = CharField(
+    verbose_name='Telefon (Festnetz)',
+    max_length=255,
+    blank=True,
+    null=True,
+    validators=[RegexValidator(regex=rufnummer_regex, message=rufnummer_message)],
+  )
+  telefon_mobil = CharField(
+    verbose_name='Telefon (mobil)',
+    max_length=255,
+    blank=True,
+    null=True,
+    validators=[RegexValidator(regex=rufnummer_regex, message=rufnummer_message)],
+  )
+  email = CharField(
+    verbose_name='E-Mail-Adresse',
+    max_length=255,
+    blank=True,
+    null=True,
+    validators=[EmailValidator(message=email_message)],
+  )
+  website = CharField(
+    verbose_name='Website',
+    max_length=255,
+    blank=True,
+    null=True,
+    validators=[URLValidator(message=url_message)],
+  )
+  geometrie = point_field
+
+  class Meta(SimpleModel.Meta):
+    db_table = 'fachdaten_adressbezug"."touristeninformationsbueros_hro'
+    verbose_name = 'Touristeninformationsbüro'
+    verbose_name_plural = 'Touristeninformationsbüros'
+
+  class BasemodelMeta(SimpleModel.BasemodelMeta):
+    description = 'Touristeninformationsbüros in der Hanse- und Universitätsstadt Rostock'
+    address_type = 'Adresse'
+    address_mandatory = True
+    geometry_type = 'Point'
+    list_fields = {
+      'aktiv': 'aktiv?',
+      'adresse': 'Adresse',
+      'bezeichnung': 'Bezeichnung',
+      'traeger': 'Träger',
+    }
+    list_fields_with_foreign_key = {'adresse': 'adresse', 'traeger': 'bezeichnung'}
+    list_actions_assign = [
+      {
+        'action_name': 'stadtteil_begegnungszentren-traeger',
+        'action_title': 'ausgewählten Datensätzen Träger direkt zuweisen',
+        'field': 'traeger',
+        'type': 'foreignkey',
+      }
+    ]
+    map_feature_tooltip_fields = ['bezeichnung']
+    map_filter_fields = {'bezeichnung': 'Bezeichnung', 'traeger': 'Träger'}
+    map_filter_fields_as_list = ['traeger']
+
+  def __str__(self):
+    return (
+      self.bezeichnung
+      + ' ['
+      + ('Adresse: ' + str(self.adresse) + ', ' if self.adresse else '')
+      + 'Träger: '
+      + str(self.traeger)
+      + ']'
+    )
+
+
 class Trinkwassernotbrunnen(SimpleModel):
   """
   Trinkwassernotbrunnen
