@@ -264,8 +264,8 @@ sudo systemctl start rq-worker.service
 4. Konfigurationsdatei des _Apache HTTP Servers_ öffnen und in etwa folgenden Inhalt einfügen (in diesem Beispiel nutzt die virtuelle _Python_-Umgebung einen _Python_-Interpreter der Version 3.1x):
 
 ```apache
-Alias                 /datenwerft/static /path/to/datenwerft/datenwerft/static
-Alias                 /datenwerft/uploads /path/to/datenwerft/datenwerft/uploads
+Alias                 /datenwerft/static /path/to/datenwerft/static
+Alias                 /datenwerft/uploads /path/to/datenwerft/uploads
 WSGIDaemonProcess     datenwerft processes=[Anzahl CPU x 2] threads=[Anzahl GB RAM x 3] connect-timeout=150 deadlock-timeout=300 eviction-timeout=0 graceful-timeout=150 inactivity-timeout=300 queue-timeout=300 request-timeout=300 shutdown-timeout=5 socket-timeout=300 startup-timeout=15 restart-interval=0 python-path=/path/to/datenwerft:/path/to/datenwerft/.venv/lib64/python3.1x/site-packages:/path/to/datenwerft/.venv/lib/python3.1x/site-packages
 WSGIProcessGroup      datenwerft
 WSGIScriptAlias       /datenwerft /path/to/datenwerft/datenwerft/wsgi.py process-group=datenwerft

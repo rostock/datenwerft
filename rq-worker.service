@@ -3,10 +3,10 @@ Description=RQ-Worker
 After=network.target
 
 [Service]
+Type=simple
 WorkingDirectory=/path/to/datenwerft
-ExecStart=/path/to/datenwerft/.venv/bin/python \
-    /path/to/datenwerft/manage.py \
-    rqworker default
+Environment="PATH=/path/to/datenwerft/.venv/bin:/usr/local/bin:/usr/bin"
+ExecStart=python3 manage.py rqworker default
 
 [Install]
 WantedBy=multi-user.target
